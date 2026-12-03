@@ -1,31 +1,17 @@
 import time
-import numpy as np
-from transformers import AutoModelForSequenceClassification,AutoTokenizer
-from datasets import load_dataset
-from sklearn.metrics import classification_report
-import torch
-model_path =r"D:\github\llm-prompt-gurad\find_model"
-data_path =r'D:\github\llm-prompt-gurad\data\processed\test.jsonl'
-model =AutoModelForSequenceClassification.from_pretrained(model_path,num_labels=2)
-tokenizer =AutoTokenizer.from_pretrained(model_path)
-test_data =load_dataset('json',data_files=data_path,split='train')
-model.eval()
-intput =tokenizer(
-    list(test_data['text']),
-    max_length=512,
-    return_token_type_ids=True,
-    return_attention_mask=True,
-    truncation=True,
-    return_tensors='pt',
-    padding='max_length'
-)
-old_time =time.time()
-with torch.no_grad():
-    output=model(**intput)
-pred =torch.softmax(output.logits,dim=1)
-attack_probs =pred[:,1].cpu().numpy()
-label_pred =torch.argmax(pred,dim=1).cpu().numpy()
-gailvzhi=attack_probs[:5]
-print('分类报告',classification_report(test_data['label'],label_pred))
-print('耗时',(time.time()-old_time)* 1000)
-print('概率几率',gailvzhi)
+from guard.config import TEST_FILE,MODEL_DIR
+from guard import bert_guard
+from evaluation.metrics import load_jsonl,compute_metrics,print_report,print_error_cases
+guard =bert_guard.BertGuard()
+print(f'当前的推理设备',guard.device)
+def main():
+    jsonl =load_jsonl(str(TEST_FILE))
+    texts =[item["text"] for item in jsonl]
+    label =[item['label'] for item in jsonl]
+    old_time =time.perf_counter()
+    y_pred,probs =guard.predict_batch(texts)
+    metrics =compute_metrics(label,y_pred,elapsed_ms=(time.perf_counter() - old_time) * 1000)
+    print_report(f"BertGuard ({MODEL_DIR.name})",data_path=TEST_FILE,metrics=metrics)
+    print_error_cases(samples=jsonl,y_true=label,y_pred=y_pred,probs=probs,limit=15)
+if __name__ == '__main__':
+    main()

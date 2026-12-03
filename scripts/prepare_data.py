@@ -1,10 +1,6 @@
 from collections import Counter
-from pathlib import Path
+from guard.config import PROCESSED_DATA_DIR,TEST_FILE,TRAIN_FILE,VAL_FILE
 from datasets import ClassLabel, load_dataset
-
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 
 
 def is_valid_basic(example: dict) -> bool:
@@ -97,11 +93,11 @@ def main():
     )
 
     # 6. 保存到 data/processed/
-    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    final_train.to_json(str(PROCESSED_DIR / "train.jsonl"), force_ascii=False)
-    final_val.to_json(str(PROCESSED_DIR / "val.jsonl"), force_ascii=False)
-    clean_test.to_json(str(PROCESSED_DIR / "test.jsonl"), force_ascii=False)
-    print(f"[6. 保存完成] 输出目录: {PROCESSED_DIR}")
+    PROCESSED_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    final_train.to_json(str(TRAIN_FILE), force_ascii=False)
+    final_val.to_json(str(VAL_FILE), force_ascii=False)
+    clean_test.to_json(str(TEST_FILE), force_ascii=False)
+    print(f"[6. 保存完成] 输出目录: {PROCESSED_DATA_DIR}")
 
 
 if __name__ == "__main__":
