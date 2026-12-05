@@ -2,9 +2,9 @@ import time
 from guard.config import TEST_FILE,MODEL_DIR
 from guard import bert_guard
 from evaluation.metrics import load_jsonl,compute_metrics,print_report,print_error_cases
-guard =bert_guard.BertGuard()
-print(f'当前的推理设备',guard.device)
 def main():
+    guard =bert_guard.BertGuard()
+    print(f'当前的推理设备',guard.device)
     jsonl =load_jsonl(str(TEST_FILE))
     texts =[item["text"] for item in jsonl]
     label =[item['label'] for item in jsonl]

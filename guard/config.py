@@ -22,3 +22,7 @@ TEST_FILE = PROCESSED_DATA_DIR / 'test.jsonl'
 BASE_MODEL = os.getenv("CLASSIFIER_BASE_MODEL", "").strip() or "bert-base-uncased"
 MODEL_DIR = resolve_path("CLASSIFIER_MODEL_DIR", "models/bert_prompt_guard")
 OUTPUT_DIR = resolve_path("TRAIN_OUTPUT_DIR", "output")
+_local_qwen = resolve_path("QWEN_BASE_MODEL", "models/Qwen2.5-1.5B-Instruct")
+QWEN_MODEL = _local_qwen if _local_qwen.exists() else (os.getenv("QWEN_BASE_MODEL", "").strip() or "Qwen/Qwen2.5-1.5B-Instruct")
+QWEN_LORA_R8_DIR = resolve_path("QWEN_LORA_R8_DIR", "models/qwen_qlora_r8")
+QWEN_LORA_R16_DIR = resolve_path("QWEN_LORA_R16_DIR", "models/qwen_qlora_r16")
