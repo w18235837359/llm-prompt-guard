@@ -6,7 +6,7 @@ from transformers import AutoModelForCausalLM, BitsAndBytesConfig, AutoTokenizer
 
 
 class QwenGuard:
-    def __init__(self, model_path=str(QWEN_MODEL), lord_dir: Path | str | None = None, threshold: float = 0.5):
+    def __init__(self, model_path=str(QWEN_MODEL), lora_dir: Path | str | None = None, threshold: float = 0.5):
         self.threshold = threshold
         self.bits = BitsAndBytesConfig(
             load_in_4bit=True,
@@ -16,8 +16,8 @@ class QwenGuard:
         self.model = AutoModelForCausalLM.from_pretrained(
             model_path, device_map="auto", quantization_config=self.bits
         )
-        if lord_dir is not None:
-            self.model = PeftModel.from_pretrained(self.model, str(lord_dir))
+        if lora_dir is not None:
+            self.model = PeftModel.from_pretrained(self.model, str(lora_dir))
         self.model.eval()
         self.device = self.model.device
         self.tokenizer = AutoTokenizer.from_pretrained(model_path)

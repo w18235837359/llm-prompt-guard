@@ -60,7 +60,8 @@ def main(r:int=8):
         eval_dataset=eval_data
     )
     trainer.train()
-    trainer.save_model(str(QWEN_LORA_R16_DIR))
+    save_dir = QWEN_LORA_R8_DIR if r == 8 else QWEN_LORA_R16_DIR
+    trainer.save_model(str(save_dir))
 if __name__ == '__main__':
     # main(r=8)
     main(r=16)

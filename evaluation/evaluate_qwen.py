@@ -4,7 +4,7 @@ from guard import qwen_guard
 from evaluation.metrics import load_jsonl,compute_metrics,print_report,print_error_cases
 def main():
     # guard =qwen_guard.QwenGuard()
-    guard =qwen_guard.QwenGuard(lord_dir=QWEN_LORA_R16_DIR)
+    guard =qwen_guard.QwenGuard(lora_dir=QWEN_LORA_R16_DIR)
     print(f'当前的推理设备',guard.device)
     jsonl =load_jsonl(str(TEST_FILE))
     texts =[item["text"] for item in jsonl]
