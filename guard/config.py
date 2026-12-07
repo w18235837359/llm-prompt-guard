@@ -17,6 +17,7 @@ PROCESSED_DATA_DIR = resolve_path("PROCESSED_DATA_DIR", "data/processed")
 TRAIN_FILE = PROCESSED_DATA_DIR / "train.jsonl"
 VAL_FILE = PROCESSED_DATA_DIR / "val.jsonl"
 TEST_FILE = PROCESSED_DATA_DIR / 'test.jsonl'
+LOGS_PATH ="logs/audit/jsonl"
 
 # 模型与输出目录
 BASE_MODEL = os.getenv("CLASSIFIER_BASE_MODEL", "").strip() or "bert-base-uncased"
