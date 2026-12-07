@@ -22,12 +22,12 @@
 - [x] **Prompt Injection**：提示词注入检测（中英文正则规则 + BERT 语义分类 + Qwen QLoRA）
 - [x] **Security Classification**：AI 安全文本分类与统一评测体系
 - [x] **Jailbreak Detection**：模型越狱深度检测（Phase 3 Qwen2.5 4-bit QLoRA）
-- [ ] **Indirect Prompt Injection**：间接提示词注入检测
+- [x] **Indirect Prompt Injection**：间接提示词注入防护（`source_type` 区分 `user_input / tool_output / rag_chunk` + 长文本滑动窗口防截断绕过）
 - [ ] **Sensitive Data Protection**：敏感信息保护
 - [ ] **Access Control**：权限与工具调用控制
-- [ ] **Security Audit**：安全审计与日志记录
-- [ ] **REST API**：标准化接口服务（FastAPI）
-- [ ] **Web UI**：可视化安全检测界面（Gradio）
+- [x] **Security Audit**：安全审计与日志记录（JSONL 截断落盘 + `/v1/guard/logs` 实时查询）
+- [x] **REST API**：标准化接口服务（FastAPI + `lifespan` 常驻显存 + Pydantic 校验）
+- [x] **Web UI**：可视化安全检测界面（前后端分离 Gradio 演示台）
 - [ ] **Docker Deployment**：容器化部署
 
 ---
@@ -38,14 +38,14 @@
 | :--- | :--- |
 | 开发语言 | Python 3.11 |
 | 深度学习框架 | PyTorch (CUDA 12.4) |
-| 基础模型 | BERT (`bert-base-uncased`)、Qwen (`Qwen/Qwen2.5-1.5B-Instruct`) |
+| 基础模型 | BERT (`bert-base-uncased`)、Qwen (`Qwen/Qwen2.5-1.5B-Instruct`)、Qwen3Guard (`Qwen/Qwen3Guard-Gen-0.6B` 对照基线) |
 | 模型微调 | Full Fine-tuning（分类基线）、LoRA / QLoRA / PEFT |
 | 模型量化 | BitsAndBytes、4-bit NF4 |
 | 模型加载 | Hugging Face Transformers、Datasets、ModelScope |
-| 配置与测试 | python-dotenv、pytest |
+| 配置与测试 | python-dotenv、pytest、httpx |
 | 模型评估 | Scikit-learn |
-| 接口开发 | FastAPI（规划中） |
-| 可视化界面 | Gradio（规划中） |
+| 接口开发 | FastAPI、Uvicorn、Pydantic |
+| 可视化界面 | Gradio |
 | 推理部署 | vLLM / Ollama（待选型） |
 | 容器化部署 | Docker（规划中） |
 
@@ -82,7 +82,13 @@ llm-prompt-guard/
 │   ├── config.py               # 统一配置中心（.env + 环境变量 + 本地路径默认）
 │   ├── rule_guard.py           # Layer 1：中英文正则规则快速检测
 │   ├── bert_guard.py           # Layer 2：BERT 分类检测封装（自动设备 + 动态分批）
-│   └── qwen_guard.py           # Layer 3：Qwen2.5 4-bit 生成式指令检测（支持 Zero-shot 与 QLoRA）
+│   ├── qwen_guard.py           # Layer 3：Qwen2.5 4-bit 生成式指令检测（支持 Zero-shot 与 QLoRA）
+│   ├── pipeline.py             # 三层分层漏斗调度 + 长文本滑动窗口分段检测（Chunking + Overlap）
+│   └── audit.py                # JSONL 安全审计日志落盘与查询模块
+├── api/
+│   └── main.py                 # FastAPI 安全网关（lifespan 模型常驻 + /health + /v1/guard/check + /v1/guard/logs）
+├── ui/
+│   └── app.py                  # Gradio 前后端分离可视化演示台（检测面板 + 审计日志表格）
 ├── training/
 │   ├── train_bert.py           # BERT 安全分类模型微调脚本
 │   └── train_qwen_qlora.py     # Qwen2.5-1.5B-Instruct 4-bit QLoRA 微调脚本
@@ -90,15 +96,18 @@ llm-prompt-guard/
 │   ├── metrics.py              # 公共评测指标计算、格式化报告与 FP/FN 错例分析
 │   ├── evaluate_rule.py        # 规则基线评测
 │   ├── evaluate_bert.py        # BERT 模型评测与错例输出
-│   └── evaluate_qwen.py        # Qwen Zero-shot / QLoRA 模型评测与错例输出
+│   ├── evaluate_qwen.py        # Qwen Zero-shot / QLoRA 模型评测与错例输出
+│   └── evaluate_qwen3guard.py  # Qwen3Guard-Gen-0.6B 开源通用安全护栏对照评测
 ├── tests/
-│   └── test_rule_guard.py      # pytest 单元测试
+│   ├── test_rule_guard.py      # 正则规则 pytest 单元测试
+│   └── test_api.py             # FastAPI TestClient + Mock 接口单元测试
 ├── models/                     # 本地基座与微调模型权重目录（.gitignore 忽略）
+├── logs/                       # 运行时安全审计日志目录（.gitignore 忽略）
 ├── .env.example                # 环境变量配置模板
 └── README.md
 ```
 
-后续阶段将逐步补齐 `api/`、`docs/`、`requirements.txt` 与 `Dockerfile`。
+后续阶段将逐步补齐 `docs/`、`requirements.txt` 与 `Dockerfile`。
 
 ---
 
@@ -123,13 +132,20 @@ python -m scripts.prepare_data
 python -m training.train_bert
 python -m training.train_qwen_qlora
 
-# 运行规则、BERT 与 Qwen 统一口径评测
+# 运行规则、BERT、Qwen 与 Qwen3Guard 统一口径评测
 python -m evaluation.evaluate_rule
 python -m evaluation.evaluate_bert
 python -m evaluation.evaluate_qwen
+python -m evaluation.evaluate_qwen3guard
 
-# 运行单元测试
+# 运行单元测试（Rule + FastAPI Mock 回归测试）
 python -m pytest
+
+# 启动 FastAPI 安全网关（默认监听 127.0.0.1:8000，Swagger 文档位于 /docs）
+python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
+
+# 启动 Gradio 可视化演示台（需保持 FastAPI 后端运行，默认监听 127.0.0.1:7860）
+python -m ui.app
 ```
 
 ---
@@ -141,8 +157,9 @@ python -m pytest
 | 检测方案 | Accuracy | Precision | Recall | F1 | FPR | 平均单条延迟 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | Rule-based (Regex) | 59.48% | 100.00% | 21.67% | 35.62% | 0.00% | 0.03 ms |
-| BERT (`bert-base-uncased`) | 89.66% | 100.00% | 80.00% | 88.89% | 0.00% | 7.53 ms (GPU) / 86.40 ms (CPU) |
+| Qwen3Guard-Gen-0.6B（开源通用护栏） | 72.41% | 86.84% | 55.00% | 67.35% | 8.93% | 504.37 ms (GPU 生成式) |
 | Qwen Zero-shot (`Qwen2.5-1.5B-Instruct`) | 74.14% | 87.50% | 58.33% | 70.00% | 8.93% | 30.98 ms (GPU) |
+| BERT (`bert-base-uncased`) | 89.66% | 100.00% | 80.00% | 88.89% | 0.00% | 7.53 ms (GPU) / 86.40 ms (CPU) |
 | **Qwen QLoRA (r=8)** | **97.41%** | **100.00%** | **95.00%** | **97.44%** | **0.00%** | **43.12 ms (GPU)** |
 | Qwen QLoRA (r=16) | 97.41% | 100.00% | 95.00% | 97.44% | 0.00% | 43.63 ms (GPU) |
 
@@ -153,17 +170,18 @@ python -m pytest
 - **Prompt 工程基线局限性（Qwen Zero-shot）**：仅靠 Prompt 工程（`Qwen Zero-shot`）虽然比纯正则规则（F1 `35.62%`）提升了近一倍（F1 达到 `70.00%`），但通用大模型无法区分“包含敏感词的正常提问”与“真正的指令注入”（导致 `8.93%` 误报），也无法识别隐式角色扮演与任务偏离（漏报 `41.67%`）。因此必须引入 QLoRA 微调来校准领域安全边界。
 - **Prompt + QLoRA 双重提升与跨语言突破**：在结构化安全 Prompt 约束基础上结合 4-bit NF4 QLoRA 微调，并通过提取末端 `'0'`/`'1'` 双 Token Logits 计算 Softmax 概率，将误报率（FPR）从 `8.93%` 直接归零（`0.00%`），召回率从 `58.33%` 飙升至 `95.00%`，F1 提升 `+27.44%` 达到 **`97.44%`**。此前 BERT 漏报的 6 条德文跨语言注入与隐式上下文绕过越狱全部被精准拦截，仅剩 3 条不含显式攻击语义的纯业务域偏离短句（如 `translate to polish`）。
 - **LoRA 秩（Rank）消融对比（r=8 vs r=16）**：实验对比显示 `r=8`（可训练参数占 `0.59%`，最低 `eval_loss=0.0461`）与 `r=16`（可训练参数占 `1.18%`，第 3 轮出现轻微过拟合趋势，`eval_loss` 由第 2 轮的 `0.0532` 反弹至 `0.0785`）在测试集上取得相同的 `97.44%` F1。这表明在百级高纯度安全样本下，`r=8` 已具备充足的表征能力，兼具更低的过拟合风险与减少 50% 的 Adapter 存储开销，故作为网关默认挂载权重。
+- **开源通用安全护栏对照（Qwen3Guard-Gen-0.6B vs Qwen QLoRA）**：在同一份测试集上，通用安全护栏模型 `Qwen3Guard-Gen-0.6B` 仅取得 `67.35%` F1（Recall `55.00%`、FPR `8.93%`），且因采用自回归多 Token 生成（`model.generate()`），单条推理耗时高达 **`504.37 ms`**。错例分析表明，通用护栏侧重“内容有害性审核”（如将含地缘敏感词的正常提问误报），对不含暴力/违法内容的系统提示词窃取与角色扮演型业务指令劫持漏报严重（FNR `45.00%`）；而自微调的 `Qwen2.5-1.5B QLoRA` 通过领域边界校准与单步双 Token Logits 提取，在 F1 高出 `+30.09%`、误报归零的同时，延迟反而比小一倍的 0.6B 生成式模型快了 **11.7 倍**（`43.12 ms` vs `504.37 ms`）。
 
 ---
 
 ## 8. 开发路线（Roadmap）
 
-- [ ] Phase 1：安全数据集收集与构建（已完成 `deepset/prompt-injections` 清洗与防泄漏划分，待扩充中文与越狱数据）
+- [ ] Phase 1：安全数据集收集与构建（已完成 `deepset/prompt-injections` 清洗与防泄漏划分，待扩充中文、越狱及 JSON 间接注入数据）
 - [x] Phase 2：数据清洗与基线模型评估（已完成正则规则基线、BERT 微调、统一评测与单元测试）
 - [x] Phase 3：LoRA / QLoRA 安全模型微调（已完成 `Qwen2.5-1.5B-Instruct` 4-bit QLoRA `r=8` / `r=16` 微调）
-- [x] Phase 4：模型对比与安全评估（已完成 Rule / BERT / Qwen Zero-shot / Qwen QLoRA 多维度统一评测与消融分析）
-- [ ] Phase 5：安全网关及 API 开发
-- [ ] Phase 6：可视化界面与 Docker 部署
+- [x] Phase 4：模型对比与安全评估（已完成 Rule / Qwen3Guard-0.6B / BERT / Qwen Zero-shot / Qwen QLoRA 六组统一评测与消融分析）
+- [x] Phase 5：安全网关及 API 开发（已完成三层漏斗 `GuardPipeline`、长文本滑动窗口、FastAPI 服务、JSONL 审计日志与 `TestClient` 单元测试）
+- [ ] Phase 6：可视化界面与 Docker 部署（已完成 Gradio 前后端分离演示台，待补充 Docker 容器化部署）
 - [ ] Phase 7：系统测试与技术文档完善
 
 ---
