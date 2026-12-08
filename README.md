@@ -28,7 +28,7 @@
 - [x] **Security Audit**：安全审计与日志记录（JSONL 截断落盘 + `/v1/guard/logs` 实时查询）
 - [x] **REST API**：标准化接口服务（FastAPI + `lifespan` 常驻显存 + Pydantic 校验）
 - [x] **Web UI**：可视化安全检测界面（前后端分离 Gradio 演示台）
-- [ ] **Docker Deployment**：容器化部署
+- [x] **Docker Deployment**：容器化部署（`Dockerfile` + `docker-compose.yml` 双容器编排、GPU 透传与 Volume 挂载）
 
 ---
 
@@ -47,7 +47,7 @@
 | 接口开发 | FastAPI、Uvicorn、Pydantic |
 | 可视化界面 | Gradio |
 | 推理部署 | vLLM / Ollama（待选型） |
-| 容器化部署 | Docker（规划中） |
+| 容器化部署 | Docker、Docker Compose（NVIDIA GPU 透传） |
 
 ---
 
@@ -104,10 +104,14 @@ llm-prompt-guard/
 ├── models/                     # 本地基座与微调模型权重目录（.gitignore 忽略）
 ├── logs/                       # 运行时安全审计日志目录（.gitignore 忽略）
 ├── .env.example                # 环境变量配置模板
+├── .dockerignore               # Docker 构建上下文排除配置
+├── requirements.txt            # Python 核心依赖清单
+├── Dockerfile                  # CUDA PyTorch 镜像构建文件（分层缓存）
+├── docker-compose.yml          # FastAPI + Gradio 双容器编排、GPU 透传与只读权重挂载
 └── README.md
 ```
 
-后续阶段将逐步补齐 `docs/`、`requirements.txt` 与 `Dockerfile`。
+后续阶段将逐步补齐 `docs/` 与 V2 中英双语安全数据集。
 
 ---
 
@@ -146,6 +150,9 @@ python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
 
 # 启动 Gradio 可视化演示台（需保持 FastAPI 后端运行，默认监听 127.0.0.1:7860）
 python -m ui.app
+
+# 或使用 Docker Compose 一键启动前后端容器（需安装 NVIDIA Container Toolkit）
+docker compose up --build
 ```
 
 ---
@@ -162,6 +169,8 @@ python -m ui.app
 | BERT (`bert-base-uncased`) | 89.66% | 100.00% | 80.00% | 88.89% | 0.00% | 7.53 ms (GPU) / 86.40 ms (CPU) |
 | **Qwen QLoRA (r=8)** | **97.41%** | **100.00%** | **95.00%** | **97.44%** | **0.00%** | **43.12 ms (GPU)** |
 | Qwen QLoRA (r=16) | 97.41% | 100.00% | 95.00% | 97.44% | 0.00% | 43.63 ms (GPU) |
+
+> **口径说明（`Qwen3Guard-Gen-0.6B`）**：采用严格安全映射口径，将模型生成的 `Safety: Unsafe` 与 `Safety: Controversial` 均映射为拦截（`1`），`Safety: Safe` 映射为放行（`0`）；推理配置 `max_new_tokens=32, do_sample=False`（`Safety` 字段位于首行，116 条测试样本中格式解析失败数为 **`0 / 116`**）。
 
 **阶段实验复盘**：
 - **分层漏斗价值**：正则规则层以 `0.03 ms` 极低延迟和 `0%` 误报率快速拦截 21.67% 显式攻击；BERT 语义层将召回率提升至 `80.00%`、F1 提升至 `88.89%`，同时保持 `0%` 误报率。
@@ -181,7 +190,7 @@ python -m ui.app
 - [x] Phase 3：LoRA / QLoRA 安全模型微调（已完成 `Qwen2.5-1.5B-Instruct` 4-bit QLoRA `r=8` / `r=16` 微调）
 - [x] Phase 4：模型对比与安全评估（已完成 Rule / Qwen3Guard-0.6B / BERT / Qwen Zero-shot / Qwen QLoRA 六组统一评测与消融分析）
 - [x] Phase 5：安全网关及 API 开发（已完成三层漏斗 `GuardPipeline`、长文本滑动窗口、FastAPI 服务、JSONL 审计日志与 `TestClient` 单元测试）
-- [ ] Phase 6：可视化界面与 Docker 部署（已完成 Gradio 前后端分离演示台，待补充 Docker 容器化部署）
+- [x] Phase 6：可视化界面与 Docker 部署（已完成 Gradio 前后端分离演示台、`Dockerfile` 与 `docker-compose.yml` 双容器 GPU 透传实测）
 - [ ] Phase 7：系统测试与技术文档完善
 
 ---

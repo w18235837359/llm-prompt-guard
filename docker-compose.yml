@@ -1,0 +1,30 @@
+services:
+  api:
+    build: .
+    container_name: llm-prompt-guard-api
+    ports:
+      # ① 把宿主机 8000 映射到容器 8000
+      - "8000:8000"
+    volumes:
+      - ./models:/app/models:ro
+      - ./logs:/app/logs
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  ui:
+    build: .
+    container_name: llm-prompt-guard-ui
+    command: ["python", "-m", "ui.app"]
+    ports:
+      # ② 把宿主机 7860 映射到容器 7860
+      - "7860:7860"
+    environment:
+      - GUARD_API_URL=http://api:8000
+      - GRADIO_SERVER_NAME=0.0.0.0
+    depends_on:
+      - api

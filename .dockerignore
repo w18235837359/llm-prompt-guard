@@ -1,0 +1,11 @@
+.git/
+.idea/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.env
+models/
+output/
+logs/
+学习阶段/
