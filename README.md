@@ -136,14 +136,14 @@ python -m scripts.prepare_data
 python -m training.train_bert
 python -m training.train_qwen_qlora
 
-# 运行规则、BERT、Qwen 与 Qwen3Guard 统一口径评测
+# 运行规则、BERT、Qwen 与 Qwen3Guard 统一口径评测（Qwen 支持 --mode zero_shot / r8 / r16）
 python -m evaluation.evaluate_rule
 python -m evaluation.evaluate_bert
-python -m evaluation.evaluate_qwen
+python -m evaluation.evaluate_qwen --mode r8
 python -m evaluation.evaluate_qwen3guard
 
-# 运行单元测试（Rule + FastAPI Mock 回归测试）
-python -m pytest
+# 运行单元测试（Rule + FastAPI Mock / 鉴权 / 限流回归测试，共 8 项）
+python -m pytest -v
 
 # 启动 FastAPI 安全网关（默认监听 127.0.0.1:8000，Swagger 文档位于 /docs）
 python -m uvicorn api.main:app --host 127.0.0.1 --port 8000

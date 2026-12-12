@@ -70,7 +70,7 @@ class GuardPipeline:
             "source_type":source_type,
             "chunks_checked":chunks_checked
         }
-    def _split_chunks(self, text: str, chunk_size: int = 1000, overlap: int = 200) -> list[str]:
+    def _split_chunks(self, text: str, chunk_size: int = 800, overlap: int = 200) -> list[str]:
         if len(text) <= chunk_size:
             return [text]
         step =chunk_size - overlap
